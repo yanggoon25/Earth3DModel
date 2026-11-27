@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>지구 모델</title>
+</head>
+<body>
+<canvas id="globe" width="600" height="600" aria-label="자전하는 지구"></canvas>
+<div>
+  <button id="speed" type="button">자전 3배속</button>
+</div>
+<div>
+  <label>태양 위치 <input id="sun" type="range" min="-180" max="180" value="90"></label>
+</div>
+<script id="vertex-shader" type="x-shader/x-vertex">
+attribute vec3 position, normal;
+attribute float height;
+uniform mat4 modelView, projection;
+varying vec3 globeDirection;
+varying vec3 surfaceNormal;
+varying float altitude;
+
+void main() {
+    gl_Position = projection * modelView * vec4(position, 1.0);
+    globeDirection = normalize(position);
+    surfaceNormal = normalize(normal);
+    altitude = height;
+}
+</script>
+<script id="fragment-shader" type="x-shader/x-fragment">
+    precision highp float;
+    uniform highp mat4 modelView;
+    uniform sampler2D bumpMap;
+    uniform vec3 sunlight;
+    varying vec3 globeDirection;
+    varying vec3 surfaceNormal;
+    varying float altitude;
+    vec3 bumpNormal() {
+      vec3 radial = normalize(globeDirection);
+      vec3 base = normalize(surfaceNormal);
+      if (length(radial.xz) < 0.001) return base;
+
+      float lon = degrees(atan(radial.x, radial.z));
+      float lat = degrees(asin(clamp(radial.y, -1.0, 1.0)));
+      vec2 uv = vec2((mod(lon, 360.0) + 1.5) / 362.0, (lat + 90.5) / 181.0);
+      vec2 slope = (texture2D(bumpMap, uv).rg * 255.0 - 128.0) / 1024.0;
+
+      vec3 east = normalize(vec3(radial.z, 0.0, -radial.x));
+      vec3 north = cross(radial, east);
+      return normalize(base - 16.0 * (slope.x * east + slope.y * north));
+    }
+
+    void main() {
+      vec3 deep = vec3(0.08, 0.19, 0.30);
+      vec3 shelf = vec3(0.17, 0.50, 0.55);
+      vec3 low = vec3(0.40, 0.60, 0.43);
+      vec3 plateau = vec3(0.75, 0.66, 0.46);
+      vec3 peak = vec3(0.95, 0.93, 0.87);
+
+      vec3 color;
+      if (altitude < 0.0) {
+        color = mix(deep, shelf, smoothstep(-6500.0, 0.0, altitude));
+      } else {
+        color = mix(low, plateau, smoothstep(0.0, 2300.0, altitude));
+        color = mix(color, peak, smoothstep(2300.0, 4700.0, altitude));
+      }
+
+      vec3 normal = normalize(mat3(modelView) * bumpNormal());
+      float diffuse = max(dot(normal, sunlight), 0.0);
+      float brightness = 0.2 + 0.91 * diffuse;
+      gl_FragColor = vec4(color * brightness, 1.0);
+    }
+</script>
+<script src="MVnew.js"></script>
+<script src="initShaders.js"></script>
+<script src="elevation.js"></script>
+<script src="earth.js"></script>
+</body>
+</html>
